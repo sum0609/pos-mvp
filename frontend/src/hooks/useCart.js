@@ -1,10 +1,10 @@
 import { useState, useMemo } from 'react';
 
-import { api } from '../api';
+import { api, API_BASE } from '../api';
 
 import {currency, isCategoryAvailable, toSentenceCase} from '../utils/helpers';
 
-export default function useCart(user,activeTable) {
+export default function useCart(user,activeTable, onBackToFloor) {
 
   const [cart, setCart] = useState([]);
 
@@ -112,7 +112,7 @@ export default function useCart(user,activeTable) {
   async function addToCart(product) {
     // 1. Fetch mapped add-on categories for this product
     try {
-      const mappedCategories = await fetch(`http://localhost:4000/product-addons/${product.id}`).then(res => res.json());
+      const mappedCategories = await fetch(`${API_BASE}/product-addons/${product.id}`).then(res => res.json());
 
       if (mappedCategories.length > 0) {
         // 2. If add-ons exist, show modal instead of adding to cart
@@ -145,34 +145,6 @@ export default function useCart(user,activeTable) {
       console.error("Failed to check add-ons", err);
       executeAdd(product, []); // Fallback
     }
-
-    // setCart((current) => {
-    //   const existing = current.find((item) => item.product_id === product.id);
-    //   if (existing) {
-    //     return current.map((item) => 
-    //       item.product_id === product.id ? { ...item, qty: item.qty + 1 } : item
-    //     );
-    //   }
-    //   const courseMap = {
-    //     0: "Starter",
-    //     1: "Main",
-    //     2: "Dessert",
-    //     3: "Drinks"
-    //   };
-
-    //   const defaultCourse = courseMap[product.category_type] || "Main";
-
-    //   return [...current, {
-    //     product_id: product.id,
-    //     product_name: product.name,
-    //     qty: 1,
-    //     unit_price_cents: product.price_cents, // Match backend
-    //     vat_percent: product.vat_percent,
-    //     is_discountable: product.is_discountable,
-    //     note: "",
-    //     course: defaultCourse
-    //   }];
-    // });
   }
 
   function buildCartItem(product, selectedAddons = [], qty = 1) {
@@ -196,7 +168,8 @@ export default function useCart(user,activeTable) {
       note: product.note || "",
       course: product.course || courseMap[product.category_type] || "Main",
       addons: selectedAddons,
-      category_type: product.category_type
+      category_type: product.category_type,
+      target_printer: product.target_printer !== undefined ? Number(product.target_printer) : 0
     };
   }
   
@@ -231,45 +204,6 @@ export default function useCart(user,activeTable) {
     return [...current, newItem];
   });
 }
-// function executeAdd(product, selectedAddons = []) {
-//   const addonTotal = selectedAddons.reduce((sum, a) => sum + a.price_cents, 0);
-  
-//   setCart((current) => {
-//     // We treat products with different add-ons as unique line items
-//     // So we generate a unique key based on selections
-//     const addonKey = selectedAddons.map(a => a.id).sort().join('-');
-//     const cartItemId = `${product.id}-${addonKey}`;
-
-//     const existing = current.find((item) => item.cart_item_id === cartItemId);
-//     if (existing) {
-//       return current.map((item) => 
-//         item.cart_item_id === cartItemId ? { ...item, qty: item.qty + 1 } : item
-//       );
-//     }
-
-//     const courseMap = { 0: "Starter", 1: "Main", 2: "Dessert", 3: "Drinks" };
-
-
-//     const defaultCourse = courseMap[product.category_type] || "Main";
-
-
-//     return [...current, {
-//       cart_item_id: cartItemId, // Unique ID for specific configuration
-//       product_id: product.id,
-//       product_name: product.name,
-//       qty: 1,
-//       base_price_cents: product.price_cents, // Keep base price separate
-//       unit_price_cents: product.price_cents + addonTotal,
-//       vat_percent: product.vat_percent,
-//       is_discountable: product.is_discountable,
-//       note: "",
-//       course: defaultCourse,
-//       addons: selectedAddons, // Structured data
-//       category_type: product.category_type // Keep for re-editing
-//     }];
-//   });
-// }
-
   const removeFromCart = (cartItemId, silent = false) => {
     if (silent) {
       setCart((current) => current.filter((item) => item.cart_item_id !== cartItemId));
@@ -358,7 +292,8 @@ export default function useCart(user,activeTable) {
       note: item.note || "",
       course: item.course || courseMap[item.category_type] || "Main",
       addons: parsedAddons,
-      category_type: item.category_type
+      category_type: item.category_type,
+      target_printer: item.target_printer
     };
   });
 
@@ -378,7 +313,7 @@ export default function useCart(user,activeTable) {
     setDepositInput("");
   }
 
-  await api.cancelOrder(orderId); 
+  // await api.cancelOrder(orderId); 
   await loadHeldOrders();
   return true;
 }
@@ -418,7 +353,7 @@ export default function useCart(user,activeTable) {
     setPaying(false);
     
     alert(`Order #${res.order_no} Paid! Change: ${currency(res.change_due_cents)}`);
-
+    onBackToFloor(); 
     // These need to be handled by a callback or passed in if you want to switch views here
     // Better yet, return 'true' so App.jsx can handle the navigation
     return { success: true }; 
@@ -437,7 +372,7 @@ export default function useCart(user,activeTable) {
 
   async function editCartItem(item) {
     try {
-      const mappedCategories = await fetch(`http://localhost:4000/product-addons/${item.product_id}`).then(res => res.json());
+      const mappedCategories = await fetch(`${API_BASE}/product-addons/${item.product_id}`).then(res => res.json());
       const allItems = await api.getAddonItems();
       
       const categoriesWithItems = mappedCategories.map(cat => ({
@@ -458,7 +393,8 @@ export default function useCart(user,activeTable) {
           id: item.product_id, 
           name: item.product_name, 
           price_cents: item.base_price_cents, // explicitly pass base_price_cents as price_cents
-          category_type: item.category_type 
+          category_type: item.category_type ,
+          target_printer: item.target_printer
         }, 
         categories: categoriesWithItems,
         existingSelections: item.addons || [],
@@ -469,8 +405,57 @@ export default function useCart(user,activeTable) {
     }
   }
 
+  const handleSaveAndPrint = async () => {
+  if (!cart.length || !user) return;
+  
+  try {
+    const targetOrderId = activeTable?.order_id || crypto.randomUUID();
+
+    // 1. Commit the active changes to the database structure first
+    const response = await api.saveAndPrintOrder({
+      user_id: user.id,
+      order_id: targetOrderId,
+      items: cart,
+      order_type: activeTable ? 'dine-in' : 'walk_in',
+      discount_percent: discount,
+      deposit_amount_cents: currentDepositCents
+    });
+
+    console.log("cart",cart);
+
+    if (response.success) {
+      // 2. Open the Kitchen production split layout template via a clean popup window
+      // This will automatically prompt the user to "Save as PDF" or select an 80mm device
+      window.open(`${API_BASE}/orders/${targetOrderId}/print-ticket/kitchen`, '_blank', 'width=400,height=600');
+      
+      // If items also belong to the front counter desk, trigger its independent prompt window context too:
+      window.open(`${API_BASE}/orders/${targetOrderId}/print-ticket/front`, '_blank', 'width=400,height=600');
+
+      // 3. Reset POS state layout back to workspace floorplan view
+      setCart([]);
+      setDiscount(0);
+      setDepositInput("");
+      onBackToFloor(); 
+    }
+  } catch (err) {
+    console.error("Printing operation failed:", err);
+    alert("Printing layout error: " + err.message);
+  }
+};
+
+const handlePrintBill = () => {
+  const orderId = activeTable?.order_id;
+  if (!orderId) {
+    return alert("No active order saved yet to print a customer transaction bill.");
+  }
+  
+  // Open the consolidated running customer balance layout receipt view
+  window.open(`${API_BASE}/orders/${orderId}/print-bill`, '_blank', 'width=400,height=600');
+};
+
   return { cart, setCart, heldOrders, setHeldOrders, paying, setPaying, discount, setDiscount, 
     deposit, setDeposit, depositInput, setDepositInput, depositCents, setDepositCents, currentDepositCents,
     loadHeldOrders, totals, addToCart, removeFromCart, changeQty, updateCartNote, handleClearCart, 
-    holdCurrentOrder, loadHeldOrder, payNow, updateItemCourse, addonModal, setAddonModal, executeAdd, editCartItem };
+    holdCurrentOrder, loadHeldOrder, payNow, updateItemCourse, addonModal, setAddonModal, 
+    executeAdd, editCartItem, handleSaveAndPrint, handlePrintBill };
 }

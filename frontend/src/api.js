@@ -1,4 +1,4 @@
-const API = 'http://localhost:4000';
+export const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
 
 // Helper to convert UI decimal (10.99) to Database integer (1099)
 export const toCents = (amount) => Math.round(parseFloat(amount) * 100);
@@ -15,7 +15,7 @@ async function request(path, options = {}) {
     },
   };
 
-  const response = await fetch(`${API}${path}`, fetchOptions);
+  const response = await fetch(`${API_BASE}${path}`, fetchOptions);
   
   if (!response.ok) {
     const error = await response.json().catch(() => ({ message: 'Request failed' }));
@@ -31,6 +31,7 @@ export const api = {
     method: 'POST', body: JSON.stringify({ pin }) 
   }),
   getUsers: () => request('/users'),
+  getStaffDirectory: () => request('/staff-directory'),
   createUser: (payload) => request('/users', { method: 'POST', body: JSON.stringify(payload) }),
   updateUser: (id, payload) => request(`/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
 
@@ -46,7 +47,7 @@ export const api = {
   // Payload should include price_cents
   getProducts: (categoryId) => request(categoryId ? `/products?category_id=${categoryId}` : '/products'),
 
-  getProductsWithFlags: (categoryId) => request(categoryId ? `/products-with-flags?category_id=${categoryId}` : '/products'),
+  getProductsWithFlags: (categoryId) => request(categoryId ? `/products-with-flags?category_id=${categoryId}` : '/products-with-flags'),
   createProduct: (payload) => request('/products', { method: 'POST', body: JSON.stringify(payload) }),
   updateProduct: (id, payload) => request(`/products/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
 
@@ -58,13 +59,18 @@ export const api = {
   // Note: Ensure items in payload use 'unit_price_cents'
   holdOrder: (payload) => request('/orders/hold', { method: 'POST', body: JSON.stringify(payload) }),
 
+  cancelOrder: (id) => request(`/orders/${id}/cancel`, { method: 'PUT' }),
+
+  saveAndPrintOrder: (payload) => request('/orders/save-and-print', { method: 'POST', body: JSON.stringify(payload) }),
+  printCustomerBill: (orderId) => request(`/orders/${orderId}/print-bill`, { method: 'POST' }),
+  reprintTargetTicket: (orderId, target) => request(`/orders/${orderId}/reprint?target=${target}`, { method: 'POST' }),
+
   // Payload should include 'amount_paid_cents'
   // payOrder: (payload) => request('/orders/pay', { method: 'POST', body: JSON.stringify(payload) }),
   payOrder: (orderData) => request('/pay-order', {
     method: 'POST',
     body: JSON.stringify(orderData)
   }),
-  cancelOrder: (id) => request(`/orders/${id}/cancel`, { method: 'PUT' }),
 
   // --- Reports ---
   dailySales: () => request('/reports/daily-sales'),
@@ -111,4 +117,3 @@ export const api = {
     body: JSON.stringify({ sessionId })
   }),
 };
-

@@ -69,13 +69,6 @@ function App() {
   const [activeTable, setActiveTable] = useState(null);
   const [tables, setTables] = useState([]);
 
-  const { cart, setCart, heldOrders, setHeldOrders, paying, setPaying, discount, setDiscount, 
-    deposit, setDeposit, depositInput, setDepositInput, depositCents, setDepositCents, currentDepositCents,
-    loadHeldOrders, totals, addToCart, removeFromCart, changeQty, updateCartNote, handleClearCart, 
-    holdCurrentOrder, loadHeldOrder, payNow, updateItemCourse, addonModal, setAddonModal, executeAdd,editCartItem } = useCart(user, activeTable);
-
-
-  // const [posView, setPosView] = useState('floorplan');
 
   const [posState, setPosState] = useState({
     mode: 'floorplan',
@@ -151,6 +144,14 @@ function App() {
   const handleBackToFloor = async () => {
     await resetToFloor();
   };
+
+  const { cart, setCart, heldOrders, setHeldOrders, paying, setPaying, discount, setDiscount, 
+    deposit, setDeposit, depositInput, setDepositInput, depositCents, setDepositCents, currentDepositCents,
+    loadHeldOrders, totals, addToCart, removeFromCart, changeQty, updateCartNote, handleClearCart, 
+    holdCurrentOrder, loadHeldOrder, payNow, updateItemCourse, addonModal, setAddonModal, 
+    executeAdd,editCartItem,handleSaveAndPrint, handlePrintBill } = useCart(user, activeTable, goFloorplan);
+
+
 
   async function fetchTables() {
   try {
@@ -393,7 +394,7 @@ useEffect(() => {
 
   return (
     <div className="app-shell">
-      <Sidebar screen={screen} setScreen={setScreen} onLogout={() => setUser(null)} />
+      <Sidebar screen={screen} setScreen={setScreen} onLogout={() => setUser(null)} user={user} />
 
       <main className="content">
         <Topbar
@@ -413,67 +414,6 @@ useEffect(() => {
           goWalkin={goWalkin} 
           goHeld={goHeld}
         />
-        {/* <Topbar 
-          screen={screen}
-          user={user}
-          availableMenus={availableMenus} // Pass your filtered menus here
-          activeMenu={activeMenu}
-          setActiveMenu={setActiveMenu}
-          setScreen={setScreen}
-          onLogout={() => setUser(null)}
-        /> */}
-
-        {/* <div className="action-bar" style={{ padding: '10px' }}>
-          <button className="btn primary" onClick={handleTakeAwayOrder}>
-            Walk-In
-          </button>
-        </div> */}
-
-        {/* {screen === 'pos' && (
-          posView === 'floorplan' ? (
-            <FloorPlan 
-              tables={tables} 
-              onSelectTable={handleTableSelect} 
-              currency={currency} // pass your helper
-            />
-          ) : (posView === 'held' ? (
-            <HeldOrdersScreen heldOrders={heldOrders} onResume={loadHeldOrder} refresh={loadHeldOrders} />
-          ):(
-            <POS availableCategories={availableCategories}
-              activeMenu={activeMenu}
-              activeCategory={activeCategory}
-              products={products}
-              cart={cart}
-              totals={totals}
-              discount={discount}
-              depositInput={depositInput}
-              currentDepositCents={currentDepositCents}
-              setActiveCategory={setActiveCategory}
-              addToCart={addToCart}
-              removeFromCart={removeFromCart}
-              changeQty={changeQty}
-              updateCartNote={updateCartNote}
-              setDiscount={setDiscount}
-              setDepositInput={setDepositInput}
-              handleClearCart={handleClearCart}
-              holdCurrentOrder={holdCurrentOrder}
-              setPaying={setPaying}
-              currency={currency}
-              toSentenceCase={toSentenceCase}
-              updateItemCourse={updateItemCourse}
-              addonModal={addonModal}
-              setAddonModal={setAddonModal}
-              executeAdd={executeAdd}
-              editCartItem={editCartItem}
-              activeTable={activeTable}
-              onBackToFloor={handleBackToFloor}
-              handleCancelTable = {handleCancelTable}
-              posView={posView}
-              setPosView={setPosView}
-              availableMenus={availableMenus}
-              setActiveMenu={setActiveMenu} />
-        )))} */}
-
         {screen === 'pos' && (
   <>
     {/* FLOOR PLAN */}
@@ -502,40 +442,42 @@ useEffect(() => {
     {posState.mode === 'order' && (
       <POS
         availableCategories={availableCategories}
-              activeMenu={activeMenu}
-              activeCategory={activeCategory}
-              products={products}
-              cart={cart}
-              totals={totals}
-              discount={discount}
-              depositInput={depositInput}
-              currentDepositCents={currentDepositCents}
-              setActiveCategory={setActiveCategory}
-              addToCart={addToCart}
-              removeFromCart={removeFromCart}
-              changeQty={changeQty}
-              updateCartNote={updateCartNote}
-              setDiscount={setDiscount}
-              setDepositInput={setDepositInput}
-              handleClearCart={handleClearCart}
-              holdCurrentOrder={holdCurrentOrder}
-              setPaying={setPaying}
-              currency={currency}
-              toSentenceCase={toSentenceCase}
-              updateItemCourse={updateItemCourse}
-              addonModal={addonModal}
-              setAddonModal={setAddonModal}
-              executeAdd={executeAdd}
-              editCartItem={editCartItem}
-              activeTable={activeTable}
-              handleCancelTable = {handleCancelTable}
-              // posView={posView}
-              // setPosView={setPosView}
-              availableMenus={availableMenus}
-              setActiveMenu={setActiveMenu}
+        activeMenu={activeMenu}
+        activeCategory={activeCategory}
+        products={products}
+        cart={cart}
+        totals={totals}
+        discount={discount}
+        depositInput={depositInput}
+        currentDepositCents={currentDepositCents}
+        setActiveCategory={setActiveCategory}
+        addToCart={addToCart}
+        removeFromCart={removeFromCart}
+        changeQty={changeQty}
+        updateCartNote={updateCartNote}
+        setDiscount={setDiscount}
+        setDepositInput={setDepositInput}
+        handleClearCart={handleClearCart}
+        holdCurrentOrder={holdCurrentOrder}
+        setPaying={setPaying}
+        currency={currency}
+        toSentenceCase={toSentenceCase}
+        updateItemCourse={updateItemCourse}
+        addonModal={addonModal}
+        setAddonModal={setAddonModal}
+        executeAdd={executeAdd}
+        editCartItem={editCartItem}
+        activeTable={activeTable}
+        handleCancelTable = {handleCancelTable}
+        // posView={posView}
+        // setPosView={setPosView}
+        availableMenus={availableMenus}
+        setActiveMenu={setActiveMenu}
         posContext={posState.context}
         onBackToFloor={goFloorplan}
         getContextLabel={getContextLabel}
+        handleSaveAndPrint={handleSaveAndPrint} 
+        handlePrintBill={handlePrintBill}
       />
     )}
   </>
@@ -550,7 +492,6 @@ useEffect(() => {
         {screen === 'product_addon_map' && <ProductAddonMapping />}
         {screen === 'staff' && <StaffScreen />}         
         {screen === 'reports' && <ReportsScreen />}
-        {/* {screen === 'held' && <HeldOrdersScreen heldOrders={heldOrders} onResume={loadHeldOrder} refresh={loadHeldOrders} />} */}
         {screen === 'cancel' && <CancelledOrdersScreen  />}
       </main>
 

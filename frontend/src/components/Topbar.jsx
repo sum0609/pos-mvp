@@ -7,6 +7,8 @@ export default function Topbar({
   posState, goFloorplan, goWalkin, goHeld
 }) {
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const displayName = user.display_name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username;
+  const initials = displayName.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 
   return (
   <header className="topbar">
@@ -73,22 +75,22 @@ export default function Topbar({
         onClick={() => setShowUserMenu(!showUserMenu)}
         >
         <div className="user-info">
-            <strong>{user.first_name}</strong>
+            <strong>{displayName.split(' ')[0]}</strong>
             <span className="muted">{user.role}</span>
         </div>
         <div className="avatar">
-            {user.first_name[0]}{user.last_name[0]}
+            {initials}
         </div>
         </button>
 
         {showUserMenu && (
         <div className="user-dropdown">
             <div className="dropdown-header">
-            <strong>{user.first_name} {user.last_name}</strong>
+            <strong>{displayName}</strong>
             <div className="muted">{user.email || user.role}</div>
             </div>
             <hr />
-            <button className="dropdown-item" onClick={() => setScreen('staff')}>Profile Settings</button>
+            {user.role === 'manager' && <button className="dropdown-item" onClick={() => setScreen('staff')}>POS Access</button>}
             {/* <button className="dropdown-item logout" onClick={() => setUser(null)}> */}
             <button className="dropdown-item logout" onClick={onLogout} >
                 Logout

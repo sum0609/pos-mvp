@@ -19,7 +19,8 @@ export default function CategoriesScreen({
     is_discountable: 1,
     available_from: '00:00',
     available_to: '23:59',
-    category_type: 0
+    category_type: 0,
+    target_printer: 0
   });
 
   // Filter list based on selected menu in the sidebar/top
@@ -56,7 +57,8 @@ export default function CategoriesScreen({
       is_discountable: cat.is_discountable,
       available_from: cat.available_from || '00:00',
       available_to: cat.available_to || '23:59',
-      category_type: cat.category_type || 0
+      category_type: cat.category_type || 0,
+      target_printer: cat.target_printer || 0
     });
     setIsEditing(true);
   }
@@ -82,7 +84,8 @@ export default function CategoriesScreen({
       is_discountable: 1,
       available_from: '00:00',
       available_to: '23:59',
-      category_type: 0
+      category_type: 0,
+      target_printer: 0
     });
     setIsEditing(false);
   }
@@ -182,6 +185,16 @@ export default function CategoriesScreen({
             <option value={1}>Main</option>
             <option value={2}>Dessert</option>
             <option value={3}>Drinks</option>
+          </select>
+
+          <label className="muted" style={{ fontSize: '12px' }}>Target Printer</label>
+          <select
+            className='input'
+            value={form.target_printer}
+            onChange={(e) => setForm({ ...form, target_printer: Number(e.target.value) })}
+          >
+            <option value={0}>Kitchen</option>
+            <option value={1}>Front</option>
           </select>
 
 

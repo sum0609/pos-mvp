@@ -15,7 +15,7 @@ This is a simple full-stack POS starter based on the flow we discussed:
 
 - Frontend: React + Vite
 - Backend: Express
-- Database: SQLite via better-sqlite3
+- Database: Supabase PostgreSQL via `pg`
 
 ## Run locally
 
@@ -24,7 +24,7 @@ This is a simple full-stack POS starter based on the flow we discussed:
 ```bash
 cd backend
 npm install
-npm run seed
+npm run db:schema
 npm run dev
 ```
 
@@ -40,7 +40,43 @@ npm run dev
 
 Frontend runs on `http://localhost:5173`
 
-## Demo login
+Set `DATABASE_URL` first. For local development, copy `backend/.env.example` to
+`backend/.env` and use the pooled connection string from Supabase Dashboard →
+Connect. In Hostinger, add the same variables through the application settings;
+do not upload `.env` or commit database credentials.
+
+## Existing SQLite data migration
+
+After applying the schema, copy the existing local data once:
+
+```bash
+cd backend
+npm run db:migrate:sqlite
+```
+
+The migration reads `backend/pos.db` and does not modify it. It creates new UUIDs
+for legacy IDs while preserving relationships. Do not run this command repeatedly
+against the same production database.
+
+## Shared staff-calculation database
+
+POS tables live in the `pos` PostgreSQL schema. The staff calculator continues to
+own its existing tables in `public`.
+
+- `pos.users.staff_id` optionally references `public.staff.id`.
+- `pos.tables.branch_id` optionally references `public.branches.id`.
+- `pos.shifts.staff_shift_id` can later reference `public.shifts.id`.
+- The POS Staff screen can link a POS login to an existing staff-calculator record.
+
+This separation prevents table-name collisions while allowing direct reporting and
+foreign-key relationships between the applications.
+
+## Frontend deployment
+
+Set `VITE_API_URL` to the public URL of the deployed Express backend before running
+the frontend build. Set backend `FRONTEND_ORIGIN` to the public frontend origin.
+
+## Demo login after SQLite migration
 
 - Manager PIN: `1234`
 - Staff PIN: `1111`

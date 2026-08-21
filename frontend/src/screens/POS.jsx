@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import AddonModal from '../components/AddonModal';
+import { API_BASE } from '../api';
 
 export default function POS({
   // Data
@@ -12,9 +13,10 @@ export default function POS({
   setDepositInput, handleClearCart, holdCurrentOrder, setPaying,
   // Utils
   currency, toSentenceCase, updateItemCourse, addonModal, setAddonModal, 
-  executeAdd, editCartItem,  handleCancelTable,
+  executeAdd, editCartItem,  activeTable, handleCancelTable,
 //   posView, setPosView,
-  availableMenus, setActiveMenu, posContext,onBackToFloor,getContextLabel
+  availableMenus, setActiveMenu, posContext,onBackToFloor,getContextLabel,
+  handleSaveAndPrint, handlePrintBill
 }) {
   return (
     <> {/* Start Fragment */}
@@ -287,6 +289,49 @@ export default function POS({
             <div className="payable-box">
             <div className="payable-label">Amount to Pay</div>
             <div className="payable-amount">{currency(totals.balanceDue)}</div>
+            </div>
+        </div>
+
+        <div className="pos-printing-actions-grid" style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px' }}>
+            
+            {/* MAIN PRODUCTION SEND TRIGGER */}
+            <button 
+                className="btn-send-production" 
+                style={{ backgroundColor: '#2e7d32', color: '#fff', fontWeight: 'bold', padding: '14px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontSize: '1.1rem' }}
+                onClick={handleSaveAndPrint}
+                disabled={!cart.length}
+            >
+                🍳 Send to Kitchen / Front
+            </button>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                {/* PRINT CONSUMER TOTALS BILL */}
+                <button 
+                    className="btn-print-bill" 
+                    style={{ backgroundColor: '#455a64', color: '#fff', padding: '10px', borderRadius: '4px', border: 'none', cursor: 'pointer' }}
+                    onClick={handlePrintBill}
+                    disabled={!activeTable?.order_id}
+                >
+                    📄 Print Bill
+                </button>
+
+                {/* REPRINT MODAL TRIGGER */}
+                <button 
+                    className="btn-reprint-ticket" 
+                    style={{ backgroundColor: '#cfd8dc', color: '#37474f', padding: '10px', borderRadius: '4px', border: 'none', cursor: 'pointer' }}
+                    onClick={() => {
+                        if (!activeTable?.order_id) return;
+                        
+                        const choice = window.confirm("Reprint last job layout? Click OK for Kitchen production, Cancel for Front Counter.");
+                        const targetStation = choice ? 'kitchen' : 'front';
+                        
+                        // Open the specific historic target template route to re-launch print dialog cleanly
+                        window.open(`${API_BASE}/orders/${activeTable.order_id}/print-ticket/${targetStation}`, '_blank', 'width=400,height=600');
+                    }}
+                    disabled={!activeTable?.order_id}
+                >
+                    🔄 Reprint Ticket
+                </button>
             </div>
         </div>
 

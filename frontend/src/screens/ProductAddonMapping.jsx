@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { api } from '../api';
+import { api, API_BASE } from '../api';
 
 export default function ProductAddonMapping() {
     // Data lists
@@ -24,7 +24,7 @@ export default function ProductAddonMapping() {
   // When product changes, load its specific mappings
   useEffect(() => {
     if (selectedProductId) {
-      fetch(`http://localhost:4000/product-addons/${selectedProductId}`)
+      fetch(`${API_BASE}/product-addons/${selectedProductId}`)
         .then(res => res.json())
         .then(data => setMappedIds(data.map(cat => cat.id)));
     } else {
@@ -43,7 +43,7 @@ export default function ProductAddonMapping() {
 
   const saveMapping = async () => {
     if (!selectedProductId) return;
-    await fetch(`http://localhost:4000/product-addons/${selectedProductId}`, {
+    await fetch(`${API_BASE}/product-addons/${selectedProductId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ categoryIds: mappedIds })
