@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
-import { api, API_BASE } from '../api';
+import { api } from '../api';
+import { useDialog } from '../components/DialogProvider';
 
 export default function ProductAddonMapping() {
+  const dialog = useDialog();
     // Data lists
   const [menus, setMenus] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -24,8 +26,7 @@ export default function ProductAddonMapping() {
   // When product changes, load its specific mappings
   useEffect(() => {
     if (selectedProductId) {
-      fetch(`${API_BASE}/product-addons/${selectedProductId}`)
-        .then(res => res.json())
+      api.getProductAddons(selectedProductId)
         .then(data => setMappedIds(data.map(cat => cat.id)));
     } else {
       setMappedIds([]);
@@ -43,12 +44,8 @@ export default function ProductAddonMapping() {
 
   const saveMapping = async () => {
     if (!selectedProductId) return;
-    await fetch(`${API_BASE}/product-addons/${selectedProductId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ categoryIds: mappedIds })
-    });
-    alert("Mappings saved successfully!");
+    await api.updateProductAddons(selectedProductId, mappedIds);
+    await dialog.notify("The add-on assignments were saved successfully.", { title: 'Assignments saved' });
   };
 
   return (

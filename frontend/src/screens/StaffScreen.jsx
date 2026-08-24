@@ -53,7 +53,6 @@ export default function StaffScreen() {
   return (
     <div className="split-grid">
       <div className="card">
-        <h3>{form.id ? 'Edit POS Access' : 'Grant POS Access'}</h3>
         <p className="muted">Employee details come from the staff tracker. This screen controls only till access.</p>
         <form className="form" onSubmit={save}>
           <label>
@@ -105,14 +104,14 @@ export default function StaffScreen() {
         <h3>POS Users</h3>
         <div className="simple-list">
           {users.map(user => (
-            <div key={user.id} className="held-row" onClick={() => edit(user)} style={{ cursor: 'pointer' }}>
+            <div key={user.id} className="held-row">
               <div>
                 <strong>{user.staff_name || `${user.first_name} ${user.last_name}`}</strong>
                 <div className="muted">
                   {user.role} · {user.staff_name ? user.staff_department : 'legacy account — not linked'}
                 </div>
               </div>
-              <span>{user.staff_active === 0 ? 'employee inactive' : user.status}</span>
+              <div className="setup-row-actions"><span>{user.staff_active === 0 ? 'employee inactive' : user.status}</span><button type="button" className="btn" onClick={() => edit(user)}>Edit</button></div>
             </div>
           ))}
         </div>

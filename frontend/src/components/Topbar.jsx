@@ -9,12 +9,21 @@ export default function Topbar({
   const [showUserMenu, setShowUserMenu] = useState(false);
   const displayName = user.display_name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username;
   const initials = displayName.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  const screenTitles = {
+    staff: 'GRANT POS ACCESS',
+    menus: 'MENUS',
+    addon_categories: 'ADD-ON CATEGORIES',
+    addon_list: 'ADD-ON LIST',
+    product_addon_map: 'PRODUCT ADD-ON MAP',
+    store_settings: 'STORE & PRINTING',
+    cancellation_reasons: 'CANCELLATION REASONS'
+  };
 
   return (
   <header className="topbar">
     {/* TOP LEFT: Breadcrumb/Brand (Optional) */}
     <div className="topbar-left">
-    <span className="screen-title">{screen.toUpperCase()}</span>
+    <span className="screen-title">{screenTitles[screen] || screen.replaceAll('_', ' ').toUpperCase()}</span>
     </div>
 
     {/* TOP CENTER: Menu Selection (Moved here from the body) */}

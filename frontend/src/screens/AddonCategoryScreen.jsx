@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
+import { useDialog } from '../components/DialogProvider';
 
 export default function AddonCategoryScreen() {
+  const dialog = useDialog();
   const [categories, setCategories] = useState([]);
   const [form, setForm] = useState({ id: null, name: '', selection_type: 'single' });
 
@@ -24,7 +26,7 @@ export default function AddonCategoryScreen() {
       resetForm();
       loadData();
     } catch (err) {
-      alert("Failed to save: " + err.message);
+      await dialog.notify(err.message, { title: 'Unable to save category', tone: 'danger' });
     }
   };
 
@@ -105,8 +107,6 @@ export default function AddonCategoryScreen() {
             <div 
               key={c.id} 
               className={`held-row ${form.id === c.id ? 'active-edit' : ''}`} 
-              onClick={() => handleEdit(c)}
-              style={{ cursor: 'pointer' }}
             >
               <div>
                 <strong>{c.name}</strong>
@@ -115,7 +115,7 @@ export default function AddonCategoryScreen() {
                   {c.is_active ? ' Active' : ' Inactive'}
                 </div>
               </div>
-              <span className="edit-indicator text-blue-500 text-sm">Edit</span>
+              <button type="button" className="btn" onClick={() => handleEdit(c)}>Edit</button>
             </div>
           ))}
         </div>

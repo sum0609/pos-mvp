@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS pos.orders (
   order_no BIGINT NOT NULL UNIQUE DEFAULT nextval('pos.order_number_seq'),
   user_id UUID NOT NULL REFERENCES pos.users(id), branch_id INTEGER REFERENCES public.branches(id) ON DELETE SET NULL,
   table_id UUID REFERENCES pos.tables(id) ON DELETE SET NULL,
-  status TEXT NOT NULL CHECK (status IN ('held','paid','cancelled')),
+  status TEXT NOT NULL CHECK (status IN ('open','held','paid','cancelled')),
   discount_percent NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (discount_percent BETWEEN 0 AND 100),
   discount_total_cents INTEGER NOT NULL DEFAULT 0, deposit_amount_cents INTEGER NOT NULL DEFAULT 0,
   tip_amount_cents INTEGER NOT NULL DEFAULT 0, payment_method TEXT, order_type TEXT NOT NULL DEFAULT 'walk_in',

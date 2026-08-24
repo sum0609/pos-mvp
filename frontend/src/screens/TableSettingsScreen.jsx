@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
+import { useDialog } from '../components/DialogProvider';
 
 export default function TableSettingsScreen() {
+  const dialog = useDialog();
   const [tables, setTables] = useState([]);
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState({ id: null, name: '', capacity: 2, is_active: 1 });
@@ -23,7 +25,7 @@ export default function TableSettingsScreen() {
       }
       resetForm();
       loadTables();
-    } catch (err) { alert(err.message); }
+    } catch (err) { await dialog.notify(err.message, { title: 'Unable to save table', tone: 'danger' }); }
   }
 
   function handleEdit(table) {
@@ -77,12 +79,12 @@ export default function TableSettingsScreen() {
         <h3>Current Tables</h3>
         <div className="simple-list">
           {tables.map(t => (
-            <div key={t.id} className="held-row" onClick={() => handleEdit(t)}>
+            <div key={t.id} className="held-row">
               <div>
                 <strong>{t.name}</strong>
                 <div className="muted">{t.capacity} Seats</div>
               </div>
-              <button className="btn">Edit</button>
+              <button type="button" className="btn" onClick={() => handleEdit(t)}>Edit</button>
             </div>
           ))}
         </div>

@@ -1,10 +1,12 @@
 import { useState, useMemo } from 'react';
 
 import { api, API_BASE } from '../api';
+import { useDialog } from '../components/DialogProvider';
 
 import {currency, isCategoryAvailable, toSentenceCase} from '../utils/helpers';
 
 export default function useCart(user,activeTable, onBackToFloor) {
+  const dialog = useDialog();
 
   const [cart, setCart] = useState([]);
 
@@ -19,6 +21,10 @@ export default function useCart(user,activeTable, onBackToFloor) {
   const currentDepositCents = Math.round((parseFloat(depositInput) || 0) * 100);
 
   const [addonModal, setAddonModal] = useState({ show: false, product: null, categories: [] });
+  const [itemCancellation, setItemCancellation] = useState(null);
+  const [cancellingItem, setCancellingItem] = useState(false);
+  const [allergy, setAllergy] = useState({ status: 'not_asked', allergens: [], affected_item_ids: [], applies_to_all: false, guest: '', instructions: '' });
+  const resetAllergy = () => setAllergy({ status: 'not_asked', allergens: [], affected_item_ids: [], applies_to_all: false, guest: '', instructions: '' });
 
 
   async function loadHeldOrders() {
@@ -74,6 +80,10 @@ export default function useCart(user,activeTable, onBackToFloor) {
 
   const totals = useMemo(() => {
     const calculation = cart.reduce((acc, item) => {
+      const isDiscountable = item.is_discountable === true
+        || item.is_discountable === 1
+        || item.is_discountable === '1';
+
       // Calculate base total for this line
       const baseLineTotal = item.qty * item.base_price_cents;
       
@@ -86,13 +96,13 @@ export default function useCart(user,activeTable, onBackToFloor) {
 
       // Standard VAT/Discount logic applied to combinedLineTotal
       let priceAfterDiscount = combinedLineTotal;
-      if (item.is_discountable !== 0) {
+      if (isDiscountable) {
         priceAfterDiscount = combinedLineTotal * (1 - (discount / 100));
       }
 
       acc.subtotal += combinedLineTotal;
       acc.vat += Math.round(priceAfterDiscount * (item.vat_percent / 100));
-      acc.discountTotal += Math.round(combinedLineTotal * (item.is_discountable !== 0 ? discount / 100 : 0));
+      acc.discountTotal += Math.round(combinedLineTotal * (isDiscountable ? discount / 100 : 0));
       
       return acc;
     }, { subtotal: 0, vat: 0, discountTotal: 0 });
@@ -112,7 +122,7 @@ export default function useCart(user,activeTable, onBackToFloor) {
   async function addToCart(product) {
     // 1. Fetch mapped add-on categories for this product
     try {
-      const mappedCategories = await fetch(`${API_BASE}/product-addons/${product.id}`).then(res => res.json());
+      const mappedCategories = await api.getProductAddons(product.id);
 
       if (mappedCategories.length > 0) {
         // 2. If add-ons exist, show modal instead of adding to cart
@@ -152,7 +162,7 @@ export default function useCart(user,activeTable, onBackToFloor) {
     
     const addonTotal = selectedAddons.reduce((sum, a) => sum + Number(a.price_cents || 0), 0);
     const addonKey = selectedAddons.map(a => a.id).sort().join('-');
-    const cartItemId = `${product.id}-${addonKey || 'no-addons'}-${Math.random().toString(36).substr(2, 9)}`;
+    const cartItemId = crypto.randomUUID();
 
     const courseMap = { 0: "Starter", 1: "Main", 2: "Dessert", 3: "Drinks" };
 
@@ -181,10 +191,13 @@ export default function useCart(user,activeTable, onBackToFloor) {
     if (isEditingId) {
       return current.map((item) => 
         item.cart_item_id === isEditingId 
-          ? { 
-              ...newItem, 
+          ? {
+              ...item,
+              ...newItem,
               cart_item_id: isEditingId, // Maintain original tracking ID
-              qty: item.qty // Maintain original quantity
+              qty: item.qty, // Maintain original quantity
+              note: item.note,
+              course: item.course
             } 
           : item
       );
@@ -204,17 +217,55 @@ export default function useCart(user,activeTable, onBackToFloor) {
     return [...current, newItem];
   });
 }
-  const removeFromCart = (cartItemId, silent = false) => {
+  const removeFromCart = async (cartItemId, silent = false) => {
+    const item = cart.find(row => row.cart_item_id === cartItemId);
+    if (!item) return;
     if (silent) {
       setCart((current) => current.filter((item) => item.cart_item_id !== cartItemId));
     } else {
-      if (window.confirm("Remove this item from the cart?")) {
-        setCart((current) => current.filter((item) => item.cart_item_id !== cartItemId));
+      const sent = Boolean(item.production_sent_at || item.sent_to_kitchen);
+      if (sent) {
+        setItemCancellation({ ...item, cancel_qty: item.qty });
+        return;
+      }
+      if (await dialog.confirm("Remove this item from the current order?", { title: 'Remove item', confirmLabel: 'Remove', tone: 'danger' })) {
+        try {
+          if (activeTable?.order_id) await api.voidOrderItem(activeTable.order_id, cartItemId);
+          setCart((current) => current.filter((row) => row.cart_item_id !== cartItemId));
+        } catch (error) {
+          if (/reason/i.test(error.message)) setItemCancellation(item);
+          else await dialog.notify(error.message, { title: 'Unable to remove item', tone: 'danger' });
+        }
       }
     }
   };
 
+  const confirmItemCancellation = async payload => {
+    if (!itemCancellation || !activeTable?.order_id) return;
+    const cancellationWindow = window.open('', '_blank', 'width=400,height=600');
+    setCancellingItem(true);
+    try {
+      const result = await api.voidOrderItem(activeTable.order_id, itemCancellation.cart_item_id, { ...payload, qty: itemCancellation.cancel_qty });
+      setCart(current => current.flatMap(row => row.cart_item_id !== itemCancellation.cart_item_id ? [row] : row.qty > itemCancellation.cancel_qty ? [{ ...row, qty: row.qty - itemCancellation.cancel_qty }] : []));
+      setItemCancellation(null);
+      if (result.cancellation_print) {
+        const { target, token, item_id } = result.cancellation_print;
+        const url=`${API_BASE}/orders/${activeTable.order_id}/items/${item_id}/cancel-ticket/${target}?token=${encodeURIComponent(token)}`;
+        if(cancellationWindow)cancellationWindow.location.href=url;else window.open(url,'_blank','width=400,height=600');
+      }
+    } catch (error) {
+      cancellationWindow?.close();
+      await dialog.notify(error.message, { title: 'Unable to cancel item', tone: 'danger' });
+    } finally { setCancellingItem(false); }
+  };
+
   function changeQty(cartItemId, delta) {
+  const item=cart.find(row=>row.cart_item_id===cartItemId);
+  if(item&&delta<0&&(item.production_sent_at||item.sent_to_kitchen)){
+    setItemCancellation({...item,cancel_qty:1});
+    return;
+  }
+  if(item&&item.qty+delta<=0){removeFromCart(cartItemId);return;}
   setCart(current => current
     .map(item => item.cart_item_id === cartItemId ? { ...item, qty: item.qty + delta } : item)
     .filter(item => item.qty > 0)
@@ -227,18 +278,33 @@ export default function useCart(user,activeTable, onBackToFloor) {
     ));
   }
 
-  const handleClearCart = () => {
-    const isConfirmed = window.confirm("Clear all items and discounts?");
+  const handleClearCart = async () => {
+    const isConfirmed = await dialog.confirm("This will remove every item, discount, and deposit from the current order.", { title: 'Clear current order?', confirmLabel: 'Clear order', tone: 'danger' });
     
     if (isConfirmed) {
-      setCart([]);
-      setDiscount(0);
-      setDepositInput("");
+      try {
+        if (activeTable?.order_id) await api.clearOrder(activeTable.order_id);
+        setCart([]);
+        setDiscount(0);
+        setDepositInput("");
+      } catch (error) {
+        await dialog.notify(error.message, { title: 'Unable to clear order', tone: 'danger' });
+      }
     }
   };
   
   async function holdCurrentOrder() {
   if (!cart.length || !user) return;
+  if (activeTable?.session_id) {
+    await dialog.notify('Table orders stay open on the floor plan and do not need to be held.', { title: 'Table order is already saved' });
+    return;
+  }
+
+  const confirmed = await dialog.confirm(
+    `Save ${cart.reduce((sum, item) => sum + item.qty, 0)} item(s) and place this order on hold?`,
+    { title: 'Hold current order?', confirmLabel: 'Hold order' }
+  );
+  if (!confirmed) return;
   
   try {
     const existingOrderId = activeTable?.order_id || null;
@@ -246,11 +312,12 @@ export default function useCart(user,activeTable, onBackToFloor) {
     await api.holdOrder({ 
       user_id: user.id, 
       items: cart, 
-      order_type: activeTable ? 'dine-in' : 'walk_in',
+      order_type: activeTable?.session_id ? 'dine_in' : 'walk_in',
       order_id: existingOrderId,
       // ADD THESE NEW PAYLOAD FIELDS:
       discount_percent: discount,
-      deposit_amount_cents: currentDepositCents
+      deposit_amount_cents: currentDepositCents,
+      allergy
     });
     
     setCart([]);
@@ -258,15 +325,17 @@ export default function useCart(user,activeTable, onBackToFloor) {
     setDepositInput("");
     
     await loadHeldOrders(); 
-    alert('Order held successfully!');
+    await dialog.notify('The order has been saved and moved to held orders.', { title: 'Order held' });
+    await onBackToFloor();
   } catch (err) {
     console.error("Failed to hold order:", err);
-    alert(err.message);
+    await dialog.notify(err.message, { title: 'Unable to hold order', tone: 'danger' });
   }
 }
 
   async function loadHeldOrder(orderId) {
   const order = await api.getOrder(orderId);
+  setAllergy({ status: order.allergy_status || 'not_asked', ...(order.allergy_details || {}) });
 
   const parseAddons = (addons) => {
     if (!addons) return [];
@@ -320,7 +389,7 @@ export default function useCart(user,activeTable, onBackToFloor) {
 
 
   async function payNow({ amount_paid_cents, method }, activeTable) { // <--- Add activeTable here
-  if (!user) return alert("Error: No user logged in");
+  if (!user) return dialog.notify("No user is currently logged in.", { title: 'Payment unavailable', tone: 'danger' });
   try {
     const orderData = {
       order_id: activeTable?.order_id || null,
@@ -333,7 +402,8 @@ export default function useCart(user,activeTable, onBackToFloor) {
       vat_total_cents: totals.totalVatCents,
       grand_total_cents: totals.orderGrandTotal,
       amount_paid_cents: amount_paid_cents,
-      payment_method: method
+      payment_method: method,
+      allergy
     };
 
     const res = await api.payOrder(orderData);
@@ -350,16 +420,17 @@ export default function useCart(user,activeTable, onBackToFloor) {
     setCart([]);
     setDiscount(0);
     setDepositInput("");
+    resetAllergy();
     setPaying(false);
     
-    alert(`Order #${res.order_no} Paid! Change: ${currency(res.change_due_cents)}`);
+    await dialog.notify(`Order #${res.order_no} was paid successfully. Change due: ${currency(res.change_due_cents)}.`, { title: 'Payment complete' });
     onBackToFloor(); 
     // These need to be handled by a callback or passed in if you want to switch views here
     // Better yet, return 'true' so App.jsx can handle the navigation
     return { success: true }; 
 
   } catch (e) {
-    alert("Payment failed: " + e.message);
+    await dialog.notify(e.message, { title: 'Payment failed', tone: 'danger' });
     return { success: false };
   }
 }
@@ -372,7 +443,9 @@ export default function useCart(user,activeTable, onBackToFloor) {
 
   async function editCartItem(item) {
     try {
-      const mappedCategories = await fetch(`${API_BASE}/product-addons/${item.product_id}`).then(res => res.json());
+      const mappedCategories = await api.getProductAddons(item.product_id);
+      if (!mappedCategories.length) return;
+
       const allItems = await api.getAddonItems();
       
       const categoriesWithItems = mappedCategories.map(cat => ({
@@ -386,6 +459,8 @@ export default function useCart(user,activeTable, onBackToFloor) {
       }))
       .filter(cat => cat.items.length > 0);
 
+      if (!categoriesWithItems.length) return;
+
       // Open modal but pass the existing selections
       setAddonModal({ 
         show: true, 
@@ -393,8 +468,12 @@ export default function useCart(user,activeTable, onBackToFloor) {
           id: item.product_id, 
           name: item.product_name, 
           price_cents: item.base_price_cents, // explicitly pass base_price_cents as price_cents
-          category_type: item.category_type ,
-          target_printer: item.target_printer
+          vat_percent: item.vat_percent,
+          is_discountable: item.is_discountable,
+          category_type: item.category_type,
+          target_printer: item.target_printer,
+          note: item.note,
+          course: item.course
         }, 
         categories: categoriesWithItems,
         existingSelections: item.addons || [],
@@ -405,57 +484,79 @@ export default function useCart(user,activeTable, onBackToFloor) {
     }
   }
 
-  const handleSaveAndPrint = async () => {
+  const handleSaveAndPrint = async (allergyOverride = allergy) => {
   if (!cart.length || !user) return;
   
   try {
-    const targetOrderId = activeTable?.order_id || crypto.randomUUID();
+    const targetOrderId = activeTable?.order_id || null;
 
     // 1. Commit the active changes to the database structure first
     const response = await api.saveAndPrintOrder({
       user_id: user.id,
       order_id: targetOrderId,
       items: cart,
-      order_type: activeTable ? 'dine-in' : 'walk_in',
+      order_type: activeTable?.session_id ? 'dine_in' : 'walk_in',
       discount_percent: discount,
-      deposit_amount_cents: currentDepositCents
+      deposit_amount_cents: currentDepositCents,
+      allergy: allergyOverride
     });
 
     console.log("cart",cart);
 
     if (response.success) {
-      // 2. Open the Kitchen production split layout template via a clean popup window
-      // This will automatically prompt the user to "Save as PDF" or select an 80mm device
-      window.open(`${API_BASE}/orders/${targetOrderId}/print-ticket/kitchen`, '_blank', 'width=400,height=600');
-      
-      // If items also belong to the front counter desk, trigger its independent prompt window context too:
-      window.open(`${API_BASE}/orders/${targetOrderId}/print-ticket/front`, '_blank', 'width=400,height=600');
-
-      // 3. Reset POS state layout back to workspace floorplan view
-      setCart([]);
-      setDiscount(0);
-      setDepositInput("");
-      onBackToFloor(); 
+      const savedOrderId = response.order_id;
+      const targets=Object.keys(response.print_tokens||{});
+      for(const target of targets){
+        const itemIds=(response.print_items?.[target]||[]).join(',');
+        window.open(`${API_BASE}/orders/${savedOrderId}/print-ticket/${target}?token=${encodeURIComponent(response.print_tokens[target])}&items=${encodeURIComponent(itemIds)}${response.allergy_update?'&allergy_update=1':''}`, '_blank', 'width=400,height=600');
+      }
+      const sentAt=new Date().toISOString();
+      const sentIds=new Set(Object.values(response.print_items||{}).flat());
+      setCart(current=>current.map(item=>sentIds.has(item.cart_item_id)?{...item,sent_to_kitchen:true,production_sent_at:sentAt}:item));
+      await dialog.notify(targets.length?`Sent to ${targets.map(target=>target==='kitchen'?'Kitchen':'Front').join(' and ')}.`:'All items have already been sent. Use Reprint Ticket if another copy is needed.',{title:targets.length?'Order sent':'Nothing new to send'});
     }
   } catch (err) {
     console.error("Printing operation failed:", err);
-    alert("Printing layout error: " + err.message);
+    await dialog.notify(err.message, { title: 'Printing failed', tone: 'danger' });
   }
 };
 
-const handlePrintBill = () => {
+const handlePrintBill = async () => {
   const orderId = activeTable?.order_id;
   if (!orderId) {
-    return alert("No active order saved yet to print a customer transaction bill.");
+    return dialog.notify("Save the current order before printing a customer bill.", { title: 'No saved order' });
   }
-  
-  // Open the consolidated running customer balance layout receipt view
-  window.open(`${API_BASE}/orders/${orderId}/print-bill`, '_blank', 'width=400,height=600');
+
+  if (!cart.length) {
+    return dialog.notify("Add at least one item before printing a customer bill.", { title: 'Order is empty' });
+  }
+
+  // Open synchronously so the browser does not block it while the order is saved.
+  const billWindow = window.open('', '_blank', 'width=400,height=600');
+  try {
+    await api.holdOrder({
+      order_id: orderId,
+      user_id: user.id,
+      items: cart,
+      order_type: activeTable?.session_id ? 'dine_in' : 'walk_in',
+      discount_percent: discount,
+      deposit_amount_cents: currentDepositCents,
+      allergy
+    });
+    const billUrl = `${API_BASE}/orders/${orderId}/print-bill`;
+    if (billWindow) billWindow.location.href = billUrl;
+    else window.open(billUrl, '_blank', 'width=400,height=600');
+  } catch (error) {
+    billWindow?.close();
+    await dialog.notify(error.message, { title: 'Unable to print bill', tone: 'danger' });
+  }
 };
 
   return { cart, setCart, heldOrders, setHeldOrders, paying, setPaying, discount, setDiscount, 
     deposit, setDeposit, depositInput, setDepositInput, depositCents, setDepositCents, currentDepositCents,
     loadHeldOrders, totals, addToCart, removeFromCart, changeQty, updateCartNote, handleClearCart, 
     holdCurrentOrder, loadHeldOrder, payNow, updateItemCourse, addonModal, setAddonModal, 
-    executeAdd, editCartItem, handleSaveAndPrint, handlePrintBill };
+    executeAdd, editCartItem, handleSaveAndPrint, handlePrintBill,
+    itemCancellation, setItemCancellation, cancellingItem, confirmItemCancellation,
+    allergy, setAllergy, resetAllergy };
 }

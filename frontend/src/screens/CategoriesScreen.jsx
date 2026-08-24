@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
+import { useDialog } from '../components/DialogProvider';
 export default function CategoriesScreen({ 
     categories = [], 
     menus = [], 
@@ -7,6 +8,7 @@ export default function CategoriesScreen({
     setActiveMenu, 
     refreshCategories 
 }) {
+  const dialog = useDialog();
 
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState({
@@ -95,7 +97,7 @@ export default function CategoriesScreen({
     
     // Ensure we have a menu_id before saving
     if (!form.menu_id) {
-      alert("Please select a menu for this category.");
+      await dialog.notify("Select a parent menu for this category.", { title: 'Menu required' });
       return;
     }
 
@@ -108,7 +110,7 @@ export default function CategoriesScreen({
       resetForm();
       refreshCategories();
     } catch (err) {
-      alert("Failed to save category: " + err.message);
+      await dialog.notify(err.message, { title: 'Unable to save category', tone: 'danger' });
     }
   }
 
@@ -241,8 +243,7 @@ export default function CategoriesScreen({
 
       {/* Right: List */}
       <div className='card'>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-          <h3>Categories</h3>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: '15px' }}>
           {/* Quick filter for the list view */}
           <select 
             className="input" 
@@ -261,9 +262,7 @@ export default function CategoriesScreen({
             <div
               key={cat.id}
               className='held-row'
-              onClick={() => handleEdit(cat)}
               style={{ 
-                cursor: 'pointer', 
                 borderLeft: `5px solid ${cat.color}`,
                 paddingLeft: '12px'
               }}
@@ -277,7 +276,7 @@ export default function CategoriesScreen({
                   Order: {cat.sort_order}
                 </div>
               </div>
-              <button className="btn" style={{ padding: '4px 8px' }}>Edit</button>
+              <button type="button" className="btn" onClick={() => handleEdit(cat)}>Edit</button>
             </div>
           ))}
         </div>

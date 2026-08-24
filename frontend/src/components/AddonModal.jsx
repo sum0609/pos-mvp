@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { api } from '../api';
 
 export default function AddonModal({ modalData, onClose, onConfirm, currency }) {
   const { product, categories } = modalData;
@@ -7,13 +6,9 @@ export default function AddonModal({ modalData, onClose, onConfirm, currency }) 
 
   const [selections, setSelections] = useState(modalData.existingSelections || []);
 
-    const handleConfirm = () => {
-    if (modalData.isEditing) {
-        // If editing, we need to remove the old cart item first
-        removeFromCart(modalData.isEditing, true); // Add a 'silent' flag so it doesn't confirm
-    }
-    onConfirm(modalData.product, selections);
-    };
+  useEffect(() => {
+    setSelections(modalData.existingSelections || []);
+  }, [modalData]);
 
   const toggleAddon = (category, item) => {
     const isAlreadySelected = selections.find(s => s.id === item.id);
@@ -49,6 +44,7 @@ export default function AddonModal({ modalData, onClose, onConfirm, currency }) 
               <div className="addon-grid">
                 {cat.items.map(item => (
                   <button 
+                    type="button"
                     key={item.id}
                     className={`addon-item-btn ${selections.find(s => s.id === item.id) ? 'active' : ''}`}
                     onClick={() => toggleAddon(cat, item)}
@@ -62,9 +58,9 @@ export default function AddonModal({ modalData, onClose, onConfirm, currency }) 
           ))}
         </div>
         <div className="modal-footer">
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" onClick={() => onConfirm(product, selections)}>
-            Add to Order
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn primary" onClick={() => onConfirm(product, selections)}>
+            {modalData.isEditing ? 'Update Item' : 'Add to Order'}
           </button>
         </div>
       </div>

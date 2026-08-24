@@ -11,8 +11,10 @@ import StaffScreen from './screens/StaffScreen';
 import ReportsScreen from './screens/ReportsScreen';
 import POS from './screens/POS';
 import FloorPlan from './components/FloorPlan';
-import CancelledOrdersScreen from './screens/CancelledOrdersScreen';
 import HeldOrdersScreen from './screens/HeldOrdersScreen';
+import StoreSettingsScreen from './screens/StoreSettingsScreen';
+import CancellationReasonsScreen from './screens/CancellationReasonsScreen';
+import { useDialog } from './components/DialogProvider';
 
 import Sidebar from './components/Sidebar';
 import PaymentModal from './components/PaymentModal';
@@ -22,12 +24,18 @@ import useCart from './hooks/useCart';
 import {currency, isCategoryAvailable, toSentenceCase} from './utils/helpers';
 
 function Login({ onLogin }) {
+  const [options, setOptions] = useState([]);
+  const [userId, setUserId] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    api.getLoginOptions().then(setOptions).catch(e => setError(e.message));
+  }, []);
+
   async function submit() {
     try {
-      const user = await api.login(pin);
+      const user = await api.login(userId, pin);
       onLogin(user);
     } catch (e) {
       setError(e.message);
@@ -38,24 +46,30 @@ function Login({ onLogin }) {
     <div className="login-shell">
       <div className="card login-card">
         <h1>POS Login</h1>
-        <p>Use manager PIN <b>1234</b> or staff PIN <b>1111</b></p>
+        <p>Select your account and enter your POS PIN.</p>
+        <select className="input" value={userId} onChange={e => setUserId(e.target.value)}>
+          <option value="">Select POS user</option>
+          {options.map(option => <option key={option.id} value={option.id}>{option.display_name}</option>)}
+        </select>
         <input
           className="input"
           placeholder="4-digit PIN"
           value={pin}
-          maxLength={4}
+          maxLength={8}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
           onKeyDown={(e) => e.key === 'Enter' && submit()}
         />
         {error && <div className="error">{error}</div>}
-        <button className="btn primary" onClick={submit}>Login</button>
+        <button className="btn primary" onClick={submit} disabled={!userId || pin.length < 4}>Login</button>
       </div>
     </div>
   );
 }
 
 function App() {
+  const dialog = useDialog();
   const [user, setUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [screen, setScreen] = useState('pos');
   const [menus, setMenus] = useState([]);
   const [activeMenu, setActiveMenu] = useState('');
@@ -75,9 +89,20 @@ function App() {
     context: null
   });
 
+  useEffect(() => {
+    api.getSession().then(setUser).catch(() => setUser(null)).finally(() => setCheckingSession(false));
+  }, []);
+
+  async function logout() {
+    try { await api.logout(); } finally { setUser(null); }
+  }
+
   const goFloorplan = async () => {
     await fetchTables();
     setCart([]);
+    setDiscount(0);
+    setDepositInput('');
+    resetAllergy();
     setActiveTable(null);
 
     setPosState({
@@ -88,6 +113,9 @@ function App() {
 
   const goWalkin = () => {
     setCart([]);
+    setDiscount(0);
+    setDepositInput('');
+    resetAllergy();
     setActiveTable(null);
 
     setPosState({
@@ -122,6 +150,11 @@ function App() {
     const success = await loadHeldOrder(order.id);
 
     if (success) {
+      setActiveTable({
+        order_id: order.id,
+        order_no: order.order_no,
+        held_order: true
+      });
       // 2. Safely route back to standard POS billing layout
       setPosState({
         mode: 'order', // Points back to the live terminal grid view
@@ -137,19 +170,43 @@ function App() {
     }
   } catch (err) {
     console.error("Failed to resume held order cleanly:", err);
-    alert("Could not load held order details.");
+    await dialog.notify("Could not load held order details.", { title: 'Order unavailable', tone: 'danger' });
   }
 };
 
   const handleBackToFloor = async () => {
-    await resetToFloor();
+    try {
+      if (activeTable?.session_id && cart.length) {
+        await api.syncTableOrder(activeTable.session_id, cart, discount, currentDepositCents, allergy);
+      } else if (activeTable?.held_order && cart.length) {
+        await api.holdOrder({
+          order_id: activeTable.order_id,
+          user_id: user.id,
+          items: cart,
+          order_type: 'walk_in',
+          discount_percent: discount,
+          deposit_amount_cents: currentDepositCents,
+          allergy
+        });
+      } else if (!activeTable && cart.length) {
+        const discard = await dialog.confirm('This walk-in order has not been saved. Leave and discard it?', {
+          title: 'Discard unsaved order?', confirmLabel: 'Discard', tone: 'danger'
+        });
+        if (!discard) return;
+      }
+      await resetToFloor();
+    } catch (error) {
+      await dialog.notify(error.message, { title: 'Unable to leave order', tone: 'danger' });
+    }
   };
 
   const { cart, setCart, heldOrders, setHeldOrders, paying, setPaying, discount, setDiscount, 
     deposit, setDeposit, depositInput, setDepositInput, depositCents, setDepositCents, currentDepositCents,
     loadHeldOrders, totals, addToCart, removeFromCart, changeQty, updateCartNote, handleClearCart, 
     holdCurrentOrder, loadHeldOrder, payNow, updateItemCourse, addonModal, setAddonModal, 
-    executeAdd,editCartItem,handleSaveAndPrint, handlePrintBill } = useCart(user, activeTable, goFloorplan);
+    executeAdd,editCartItem,handleSaveAndPrint, handlePrintBill,
+    itemCancellation,setItemCancellation,cancellingItem,confirmItemCancellation,
+    allergy,setAllergy,resetAllergy } = useCart(user, activeTable, goFloorplan);
 
 
 
@@ -172,6 +229,8 @@ const handleFloorPlanClick = async () => {
 const handleTakeAwayOrder = () => {
   setActiveTable(null); // Ensure no table is linked
   setCart([]);          // Start with a fresh cart
+  setDiscount(0);
+  setDepositInput('');
   // setPosView('walkin');       // Go straight to the ordering screen
   setScreen('pos');
 };
@@ -182,22 +241,21 @@ const handleTableSelect = async (table) => {
 
   if (table.status === 'available') {
     while (true) {
-      const input = window.prompt(
-        `Enter number of customers for ${table.name} (Max ${table.capacity}):`,
-        "2"
-      );
+      const input = await dialog.prompt(`Enter the number of customers for ${table.name}. Maximum capacity is ${table.capacity}.`, {
+        title: 'Start table session', inputLabel: 'Number of customers', inputType: 'number', defaultValue: '2', confirmLabel: 'Start session'
+      });
 
       if (input === null) return; // user cancelled
 
       covers = parseInt(input, 10);
 
       if (Number.isNaN(covers) || covers <= 0) {
-        alert("Please enter a valid number greater than 0.");
+        await dialog.notify("Enter a valid number greater than zero.", { title: 'Invalid customer count', tone: 'danger' });
         continue;
       }
 
       if (covers > table.capacity) {
-        alert(`This table only allows maximum ${table.capacity} customers.`);
+        await dialog.notify(`This table allows a maximum of ${table.capacity} customers.`, { title: 'Table capacity exceeded', tone: 'danger' });
         continue;
       }
 
@@ -215,12 +273,16 @@ const handleTableSelect = async (table) => {
         ...table,
         session_id: session.id,
         order_id: session.order_id,
+        order_no: session.order_no,
         covers
       });
 
       setCart([]);
+      setDiscount(0);
+      setDepositInput('');
+      resetAllergy();
     } catch (err) {
-      alert("Could not start table session.");
+      await dialog.notify("Could not start the table session.", { title: 'Session failed', tone: 'danger' });
       return;
     }
   } else {
@@ -230,12 +292,20 @@ const handleTableSelect = async (table) => {
       setActiveTable({
         ...table,
         session_id: response.session_id,
-        order_id: response.order_id
+        order_id: response.order_id,
+        order_no: response.order_no
       });
 
       setCart(response.items || []);
+      setDiscount(Number(response.discount_percent || 0));
+      setDepositInput(
+        response.deposit_amount_cents
+          ? (Number(response.deposit_amount_cents) / 100).toFixed(2)
+          : ''
+      );
+      setAllergy({ status: response.allergy_status || 'not_asked', ...(response.allergy_details || {}) });
     } catch (err) {
-      alert("Could not load order.");
+      await dialog.notify("Could not load the table order.", { title: 'Order unavailable', tone: 'danger' });
       return;
     }
   }
@@ -257,6 +327,9 @@ const handleTableSelect = async (table) => {
 const resetToFloor = async () => {
   await fetchTables();
   setCart([]);
+  setDiscount(0);
+  setDepositInput('');
+  resetAllergy();
   setActiveTable(null);
   setPosState({
     mode: 'floorplan',
@@ -267,13 +340,13 @@ const resetToFloor = async () => {
 const handleCancelTable = async () => {
   if (!activeTable?.session_id) return;
 
-  if (!window.confirm(`Are you sure you want to cancel the session for ${activeTable.name}? This will delete the current order.`)) return;
+  if (!await dialog.confirm(`Cancel the session for ${activeTable.name}? The current order will be cancelled and the table cleared.`, { title: 'Cancel table session?', confirmLabel: 'Cancel session', tone: 'danger' })) return;
 
   try {
     await api.cancelTableSession(activeTable.session_id);
     await resetToFloor();
   } catch (err) {
-    alert(err.message);
+    await dialog.notify(err.message, { title: 'Cancellation failed', tone: 'danger' });
   }
 };
 
@@ -364,11 +437,11 @@ useEffect(() => {
 useEffect(() => {
     // Only sync if there is an active table session AND items in the cart
     if (activeTable?.session_id && cart.length > 0 && typeof api.syncTableOrder === 'function') {
-        api.syncTableOrder(activeTable.session_id, cart).catch(err => {
+        api.syncTableOrder(activeTable.session_id, cart, discount, currentDepositCents, allergy).catch(err => {
             console.error("Auto-sync failed:", err);
         });
     }
-}, [cart, activeTable]);
+}, [cart, activeTable, discount, currentDepositCents, allergy]);
 
 useEffect(() => {
     fetchTables();
@@ -390,11 +463,12 @@ useEffect(() => {
     setProducts(data);
   }
 
+  if (checkingSession) return <div className="login-shell"><div className="card login-card">Loading POS…</div></div>;
   if (!user) return <Login onLogin={setUser} />;
 
   return (
     <div className="app-shell">
-      <Sidebar screen={screen} setScreen={setScreen} onLogout={() => setUser(null)} user={user} />
+      <Sidebar screen={screen} setScreen={setScreen} user={user} />
 
       <main className="content">
         <Topbar
@@ -404,7 +478,7 @@ useEffect(() => {
           activeMenu={activeMenu}
           setActiveMenu={setActiveMenu}
           setScreen={setScreen}
-          onLogout={() => setUser(null)}
+          onLogout={logout}
           // posView={posView}
           // setPosView={setPosView}
           onWalkinClick={handleTakeAwayOrder}
@@ -474,10 +548,18 @@ useEffect(() => {
         availableMenus={availableMenus}
         setActiveMenu={setActiveMenu}
         posContext={posState.context}
-        onBackToFloor={goFloorplan}
+        onBackToFloor={handleBackToFloor}
         getContextLabel={getContextLabel}
         handleSaveAndPrint={handleSaveAndPrint} 
         handlePrintBill={handlePrintBill}
+        user={user}
+        itemCancellation={itemCancellation}
+        setItemCancellation={setItemCancellation}
+        cancellingItem={cancellingItem}
+        confirmItemCancellation={confirmItemCancellation}
+        allergy={allergy}
+        setAllergy={setAllergy}
+        onOrderCancelled={goFloorplan}
       />
     )}
   </>
@@ -492,7 +574,8 @@ useEffect(() => {
         {screen === 'product_addon_map' && <ProductAddonMapping />}
         {screen === 'staff' && <StaffScreen />}         
         {screen === 'reports' && <ReportsScreen />}
-        {screen === 'cancel' && <CancelledOrdersScreen  />}
+        {screen === 'store_settings' && <StoreSettingsScreen />}
+        {screen === 'cancellation_reasons' && <CancellationReasonsScreen />}
       </main>
 
       {paying && (

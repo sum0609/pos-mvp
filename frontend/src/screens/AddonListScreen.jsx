@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { api, toCents, fromCents } from '../api';
+import { useDialog } from '../components/DialogProvider';
 
 export default function AddonListScreen() {
+  const dialog = useDialog();
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [activeCat, setActiveCat] = useState('');
@@ -30,7 +32,7 @@ export default function AddonListScreen() {
 
   const saveItem = async (e) => {
     e.preventDefault();
-    if (!activeCat) return alert("Select a category first");
+    if (!activeCat) return dialog.notify("Select an add-on category first.", { title: 'Category required' });
 
     // Prepare the payload for the backend (converting price to cents)
     const payload = { 
@@ -53,7 +55,7 @@ export default function AddonListScreen() {
       const freshItems = await api.getAddonItems();
       setItems(freshItems);
     } catch (err) {
-      alert("Error saving item: " + err.message);
+      await dialog.notify(err.message, { title: 'Unable to save add-on', tone: 'danger' });
     }
   };
 
@@ -110,11 +112,9 @@ export default function AddonListScreen() {
             <div 
               key={item.id} 
               className={`held-row ${form.id === item.id ? 'active-edit' : ''}`} 
-              onClick={() => handleEdit(item)}
-              style={{ cursor: 'pointer' }}
             >
               <span>{item.name}</span>
-              <strong>+ £{fromCents(item.price_cents)}</strong>
+              <div className="setup-row-actions"><strong>+ £{fromCents(item.price_cents)}</strong><button type="button" className="btn" onClick={() => handleEdit(item)}>Edit</button></div>
             </div>
           ))}
         </div>

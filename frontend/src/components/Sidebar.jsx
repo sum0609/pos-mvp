@@ -1,7 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 
-export default function Sidebar({ screen, setScreen, onLogout, user }) {
-  // Helper to DRY (Don't Repeat Yourself) the button rendering
+const SETUP_SCREENS = [
+  'menus', 'categories', 'products', 'addon_categories', 'addon_list',
+  'product_addon_map', 'tables', 'staff', 'store_settings', 'cancellation_reasons'
+];
+
+export default function Sidebar({ screen, setScreen, user }) {
+  const [setupOpen, setSetupOpen] = useState(() => SETUP_SCREENS.includes(screen));
+
   const NavButton = ({ id, label }) => (
     <button 
       className={`side-btn ${screen === id ? 'active' : ''}`} 
@@ -13,20 +19,35 @@ export default function Sidebar({ screen, setScreen, onLogout, user }) {
 
   return (
   <aside className="sidebar">
-    <h2 style={{ paddingLeft: '14px' }}>Merienda</h2>
+    <h2 className="sidebar-brand">Merienda</h2>
 
-    <button className={`side-btn ${screen === 'pos' ? 'active' : ''}`} onClick={() => setScreen('pos')}>POS</button>
-    <button className={`side-btn ${screen === 'menus' ? 'active' : ''}`} onClick={() => setScreen('menus')}>Menu</button>         <button className={`side-btn ${screen === 'categories' ? 'active' : ''}`} onClick={() => setScreen('categories')}>Categories</button>
-    <button className={`side-btn ${screen === 'products' ? 'active' : ''}`} onClick={() => setScreen('products')}>Products</button>
-    <button className={`side-btn ${screen === 'tables' ? 'active' : ''}`} onClick={() => setScreen('tables')}>Tables</button>
-    <button className={`side-btn ${screen === 'addon_categories' ? 'active' : ''}`} onClick={() => setScreen('addon_categories')}>Add-On Categories</button>
-    <button className={`side-btn ${screen === 'addon_list' ? 'active' : ''}`} onClick={() => setScreen('addon_list')}>Add-On List</button>
-    <button className={`side-btn ${screen === 'product_addon_map' ? 'active' : ''}`} onClick={() => setScreen('product_addon_map')}>Product Add-On Map</button>
-    {user?.role === 'manager' && <button className={`side-btn ${screen === 'staff' ? 'active' : ''}`} onClick={() => setScreen('staff')}>POS Access</button>}
-    <button className={`side-btn ${screen === 'reports' ? 'active' : ''}`} onClick={() => setScreen('reports')}>Reports</button>
-    <button className={`side-btn ${screen === 'held' ? 'active' : ''}`} onClick={() => setScreen('held')}>Held Orders</button>
-    <button className={`side-btn ${screen === 'cancelled' ? 'active' : ''}`} onClick={() => setScreen('cancelled')}>Cancelled</button>
-    <button className="side-btn" onClick={onLogout}>Logout</button>
+    <NavButton id="pos" label="POS" />
+
+    {user?.role === 'manager' && <>
+      <NavButton id="reports" label="Reports" />
+
+      <button
+        className={`side-btn setup-toggle ${SETUP_SCREENS.includes(screen) ? 'active-parent' : ''}`}
+        onClick={() => setSetupOpen(open => !open)}
+        aria-expanded={setupOpen}
+      >
+        <span>Setup</span>
+        <span className={`setup-chevron ${setupOpen ? 'open' : ''}`}>⌄</span>
+      </button>
+
+      {setupOpen && <div className="setup-submenu">
+        <NavButton id="menus" label="Menus" />
+        <NavButton id="categories" label="Categories" />
+        <NavButton id="products" label="Products" />
+        <NavButton id="addon_categories" label="Add-On Categories" />
+        <NavButton id="addon_list" label="Add-On List" />
+        <NavButton id="product_addon_map" label="Product Add-On Map" />
+        <NavButton id="tables" label="Tables" />
+        <NavButton id="staff" label="Grant POS Access" />
+        <NavButton id="store_settings" label="Store & Printing" />
+        <NavButton id="cancellation_reasons" label="Cancellation Reasons" />
+      </div>}
+    </>}
 </aside>
 );
 }

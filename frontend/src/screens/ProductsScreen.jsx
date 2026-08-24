@@ -156,8 +156,7 @@ export default function ProductsScreen({ menus, categories, activeMenu, setActiv
       </div>
 
       <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
-          <h3>Products</h3>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}>
           <select 
             className="input" 
             style={{ width: 'auto' }} 
@@ -171,7 +170,7 @@ export default function ProductsScreen({ menus, categories, activeMenu, setActiv
 
         <div className="simple-list">
           {filteredProducts.map(p => (
-            <div key={p.id} className="held-row" onClick={() => handleEdit(p)} style={{ cursor: 'pointer' }}>
+            <div key={p.id} className="held-row">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: p.color }}></div>
                 <div>
@@ -179,7 +178,7 @@ export default function ProductsScreen({ menus, categories, activeMenu, setActiv
                   <div className="muted">{fromCents(p.price_cents)} · {p.vat_percent}% VAT</div>
                 </div>
               </div>
-              <button className="btn">Edit</button>
+              <button type="button" className="btn" onClick={() => handleEdit(p)}>Edit</button>
             </div>
           ))}
           {filteredProducts.length === 0 && <div className="empty">No products found.</div>}

@@ -9,6 +9,7 @@ export const fromCents = (cents) => (cents / 100).toFixed(2);
 async function request(path, options = {}) {
   const fetchOptions = {
     ...options,
+    credentials: 'include',
     headers: { 
       'Content-Type': 'application/json',
       ...options.headers 
@@ -27,13 +28,18 @@ async function request(path, options = {}) {
 
 export const api = {
   // --- Auth & Users ---
-  login: (pin) => request('/auth/login', { 
-    method: 'POST', body: JSON.stringify({ pin }) 
+  getLoginOptions: () => request('/auth/login-options'),
+  getSession: () => request('/auth/me'),
+  login: (userId, pin) => request('/auth/login', {
+    method: 'POST', body: JSON.stringify({ user_id: userId, pin })
   }),
+  logout: () => request('/auth/logout', { method: 'POST' }),
   getUsers: () => request('/users'),
   getStaffDirectory: () => request('/staff-directory'),
   createUser: (payload) => request('/users', { method: 'POST', body: JSON.stringify(payload) }),
   updateUser: (id, payload) => request(`/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  getStoreSettings: () => request('/store-settings'),
+  updateStoreSettings: (payload) => request('/store-settings', { method: 'PUT', body: JSON.stringify(payload) }),
 
   // --- Menus & Categories ---
   getMenus: () => request('/menus'),
@@ -59,11 +65,13 @@ export const api = {
   // Note: Ensure items in payload use 'unit_price_cents'
   holdOrder: (payload) => request('/orders/hold', { method: 'POST', body: JSON.stringify(payload) }),
 
-  cancelOrder: (id) => request(`/orders/${id}/cancel`, { method: 'PUT' }),
+  cancelOrder: (id, payload) => request(`/orders/${id}/cancel`, { method: 'PUT', body: JSON.stringify(payload) }),
+  voidOrderItem: (orderId, itemId, payload = {}) => request(`/orders/${orderId}/items/${itemId}/void`, { method: 'PUT', body: JSON.stringify(payload) }),
+  clearOrder: (id) => request(`/orders/${id}/clear`, { method: 'PUT' }),
 
   saveAndPrintOrder: (payload) => request('/orders/save-and-print', { method: 'POST', body: JSON.stringify(payload) }),
-  printCustomerBill: (orderId) => request(`/orders/${orderId}/print-bill`, { method: 'POST' }),
-  reprintTargetTicket: (orderId, target) => request(`/orders/${orderId}/reprint?target=${target}`, { method: 'POST' }),
+  getCustomerBillUrl: (orderId) => `${API_BASE}/orders/${orderId}/print-bill`,
+  reprintTargetTicket: (orderId, target) => request(`/orders/${orderId}/reprint/${target}`, { method: 'POST' }),
 
   // Payload should include 'amount_paid_cents'
   // payOrder: (payload) => request('/orders/pay', { method: 'POST', body: JSON.stringify(payload) }),
@@ -80,6 +88,7 @@ export const api = {
     const e = end || s;
     return request(`/reports/sales?start=${s}&end=${e}`);
   },
+  getCancellationAudit: (start, end) => request(`/reports/cancellations?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`),
 
   // ---tables---
   getTables: () => request('/tables'),
@@ -98,14 +107,24 @@ export const api = {
   createAddonItem: (payload) => request('/addon_items', {method: 'POST', body: JSON.stringify(payload)}),
   updateAddonItem: (id, payload) => request(`/addon_items/${id}`, { method: 'PUT', body: JSON.stringify(payload)}),
 
+  getProductAddons: (productId) => request(`/product-addons/${productId}`),
+  updateProductAddons: (productId, categoryIds) => request(`/product-addons/${productId}`, {
+    method: 'POST',
+    body: JSON.stringify({ categoryIds })
+  }),
+
+  getCancellationReasons: (scope, includeInactive = false) => request(`/cancellation-reasons?${new URLSearchParams({ ...(scope ? { scope } : {}), ...(includeInactive ? { include_inactive: '1' } : {}) })}`),
+  createCancellationReason: (payload) => request('/cancellation-reasons', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCancellationReason: (id, payload) => request(`/cancellation-reasons/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+
 
   getTables_din_in: () => request('/tables_din_in'),
   getOrderByTable: (tableId) => request(`/table_orders/${tableId}`),
   createTableSession: (payload) => request('/table_sessions', {method: 'POST', body: JSON.stringify(payload)}),
 
-  syncTableOrder: (sessionId, cart) => request('/table_sessions/sync', {
+  syncTableOrder: (sessionId, cart, discountPercent = 0, depositAmountCents = 0, allergy) => request('/table_sessions/sync', {
     method: 'POST',
-    body: JSON.stringify({ sessionId, cart })
+    body: JSON.stringify({ sessionId, cart, discount_percent: discountPercent, deposit_amount_cents: depositAmountCents, ...(allergy ? { allergy } : {}) })
   }),
 
   closeTableSession: (sessionId) => request('/close_session', {

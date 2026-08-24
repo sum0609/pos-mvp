@@ -45,13 +45,13 @@ export default function MenusScreen({ menus, refreshMenus }) {
         <h3>Current Menus</h3>
         <div className="simple-list">
           {menus.map(m => (
-            <div key={m.id} className="held-row" onClick={() => setForm(m)} style={{cursor:'pointer'}}>
+            <div key={m.id} className="held-row">
               <div style={{display:'flex', flexDirection:'column'}}>
                 <strong>{m.name}</strong>
                 {/* 3. Visual indicator in the list */}
                 {!m.is_discountable && <small className="text-danger">No Discounts</small>}
               </div>
-              <span className={m.is_active ? 'text-success' : 'muted'}>{m.is_active ? '● Active' : '○ Inactive'}</span>
+              <div className="setup-row-actions"><span className={m.is_active ? 'text-success' : 'muted'}>{m.is_active ? '● Active' : '○ Inactive'}</span><button type="button" className="btn" onClick={() => setForm(m)}>Edit</button></div>
             </div>
           ))}
         </div>
