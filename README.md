@@ -76,6 +76,30 @@ foreign-key relationships between the applications.
 Set `VITE_API_URL` to the public URL of the deployed Express backend before running
 the frontend build. Set backend `FRONTEND_ORIGIN` to the public frontend origin.
 
+## Hostinger single-subdomain deployment
+
+Deploy the repository root as a Node.js Web App. The root `package.json` builds the
+React frontend and starts the Express backend; Express serves the built frontend on
+the same subdomain.
+
+- Build command: `npm run build`
+- Start command: `npm start`
+- Entry file, if Hostinger asks for one: `server.js`
+- Node.js version: 20 or 22
+
+Required Hostinger environment variables:
+
+- `NODE_ENV=production`
+- `DATABASE_URL` — Supabase pooled PostgreSQL connection string
+- `DATABASE_SSL=true`
+- `JWT_SECRET` — a long, random production secret
+- `FRONTEND_ORIGIN=https://your-pos-subdomain.example.com`
+- `REPORT_TIMEZONE=Europe/London`
+- `DB_POOL_MAX=5`
+
+Do not set `PORT` manually when Hostinger supplies it. After changing variables,
+redeploy or restart the application. Verify `https://your-subdomain/health` first.
+
 ## Demo login after SQLite migration
 
 - Manager PIN: `1234`

@@ -1,4 +1,7 @@
-export const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
+export const API_BASE = (
+  import.meta.env.VITE_API_URL
+  || (import.meta.env.PROD ? window.location.origin : 'http://localhost:4000')
+).replace(/\/$/, '');
 
 // Helper to convert UI decimal (10.99) to Database integer (1099)
 export const toCents = (amount) => Math.round(parseFloat(amount) * 100);
