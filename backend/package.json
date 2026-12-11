@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node src/server.pg.js",
     "start": "node src/server.pg.js",
+    "postinstall": "npm install --prefix ../frontend --include=dev && npm run build --prefix ../frontend",
     "db:schema": "node scripts/apply-schema.js",
     "db:migrate:sqlite": "node scripts/migrate-sqlite.js"
   },
