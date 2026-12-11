@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { existsSync } from 'fs';
 import { pool, query, transaction, getNextOrderNo } from './db.js';
 
 const app = express();
@@ -274,9 +275,10 @@ app.get('/health', asyncRoute(async (_req, res) => {
   res.json({ ok: true, database: 'postgresql' });
 }));
 
-// In production the same Hostinger Node application serves the built React UI.
-// API routes continue below and are protected by the existing authentication middleware.
-if (isProduction) {
+// The same Node application serves the built React UI whenever a build exists.
+// This intentionally does not depend on NODE_ENV because some managed hosts do
+// not set it automatically. API routes continue below and retain authentication.
+if (existsSync(path.join(frontendDist, 'index.html'))) {
   app.use(express.static(frontendDist));
   app.get(['/', '/index.html'], (_req, res) => res.sendFile(path.join(frontendDist, 'index.html')));
 }
